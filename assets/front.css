@@ -1,0 +1,609 @@
+/* AI Chat Bar: a floating bar and the sheet it opens into. Colours follow the
+   reader's light or dark setting; everything is scoped under .askdock. */
+.askdock {
+	--askdock-bg: #ffffff;
+	--askdock-fg: #111111;
+	--askdock-muted: #6b6b6b;
+	--askdock-line: rgba(0, 0, 0, 0.12);
+	--askdock-soft: #f4f4f2;
+	--askdock-accent: #111111;
+	--askdock-on-accent: #ffffff;
+	font-family: inherit;
+	font-size: 15px;
+	line-height: 1.45;
+	color: var(--askdock-fg);
+}
+@media (prefers-color-scheme: dark) {
+	.askdock {
+		--askdock-bg: #18181a;
+		--askdock-fg: #f2f2f0;
+		--askdock-muted: #a3a3a0;
+		--askdock-line: rgba(255, 255, 255, 0.16);
+		--askdock-soft: #232326;
+		--askdock-accent: #f2f2f0;
+		--askdock-on-accent: #111111;
+	}
+}
+.askdock *,
+.askdock *::before,
+.askdock *::after {
+	box-sizing: border-box;
+}
+
+/* The bar */
+.askdock__bar {
+	position: fixed;
+	z-index: 99990;
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	left: 50%;
+	transform: translateX(-50%);
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	max-width: calc(100vw - 32px);
+	min-height: 46px;
+	padding: 0 18px 0 14px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 999px;
+	background: var(--askdock-bg);
+	color: var(--askdock-fg);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+	box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+	transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+.askdock--left .askdock__bar {
+	left: 16px;
+	transform: none;
+}
+.askdock--right .askdock__bar {
+	left: auto;
+	right: 16px;
+	transform: none;
+}
+.askdock__bar:hover {
+	box-shadow: 0 10px 34px rgba(0, 0, 0, 0.22);
+}
+.askdock__bar:focus-visible,
+.askdock__close:focus-visible,
+.askdock__chip:focus-visible,
+.askdock__send:focus-visible,
+.askdock__result:focus-visible {
+	outline: 2px solid var(--askdock-accent);
+	outline-offset: 2px;
+}
+.askdock__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* The orb: a small lit sphere. It breathes slowly at rest and turns while an
+   answer is being written. Two colours the site owner can restyle. */
+.askdock {
+	--askdock-orb-a: #7c5cff;
+	--askdock-orb-b: #22c1c3;
+}
+.askdock__orb {
+	position: relative;
+	display: inline-block;
+	width: 18px;
+	height: 18px;
+	flex: none;
+	border-radius: 50%;
+	background:
+		radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.9) 0, rgba(255, 255, 255, 0) 38%),
+		conic-gradient(from 0deg, var(--askdock-orb-a), var(--askdock-orb-b), var(--askdock-orb-a));
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 0 10px color-mix(in srgb, var(--askdock-orb-a) 45%, transparent);
+	animation: askdock-breathe 4.5s ease-in-out infinite;
+}
+.askdock__orb--thinking {
+	width: 22px;
+	height: 22px;
+	animation: askdock-turn 1.1s linear infinite, askdock-pulse 1.1s ease-in-out infinite;
+}
+/* While an answer is on its way, every orb on screen turns. */
+.askdock.is-thinking .askdock__orb {
+	animation: askdock-turn 1.1s linear infinite, askdock-pulse 1.1s ease-in-out infinite;
+}
+@keyframes askdock-breathe {
+	0%, 100% { transform: scale(1); }
+	50% { transform: scale(1.08); }
+}
+@keyframes askdock-turn {
+	to { rotate: 360deg; }
+}
+@keyframes askdock-pulse {
+	0%, 100% { scale: 1; }
+	50% { scale: 1.14; }
+}
+.askdock__title-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.askdock.is-open .askdock__bar {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* The sheet */
+.askdock__scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 99991;
+	background: rgba(0, 0, 0, 0.32);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s ease;
+}
+.askdock.is-open .askdock__scrim {
+	opacity: 1;
+	pointer-events: auto;
+}
+.askdock__sheet {
+	position: fixed;
+	z-index: 99992;
+	left: 50%;
+	bottom: 0;
+	width: min(560px, 100vw);
+	max-height: min(78vh, 720px);
+	margin-left: calc(min(560px, 100vw) / -2);
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--askdock-line);
+	border-bottom: 0;
+	border-radius: 18px 18px 0 0;
+	background: var(--askdock-bg);
+	box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.24);
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+	animation: askdock-rise 0.22s ease;
+}
+.askdock__sheet[hidden] {
+	display: none;
+}
+@keyframes askdock-rise {
+	from { transform: translateY(24px); opacity: 0; }
+	to { transform: none; opacity: 1; }
+}
+.askdock__grip {
+	width: 40px;
+	height: 4px;
+	margin: 8px auto 0;
+	border-radius: 2px;
+	background: var(--askdock-line);
+}
+.askdock__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 12px 8px 18px;
+}
+.askdock__title {
+	font-size: 15px;
+}
+/* Sizes. Contained is the default card above. */
+.askdock--size-half .askdock__sheet {
+	left: 0;
+	width: 100vw;
+	margin-left: 0;
+	height: 50vh;
+	height: 50dvh;
+	max-height: none;
+	min-height: 320px;
+}
+.askdock--size-full .askdock__sheet {
+	left: 0;
+	top: 0;
+	width: 100vw;
+	margin-left: 0;
+	height: 100vh;
+	height: 100dvh;
+	max-height: none;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	padding-top: env(safe-area-inset-top, 0px);
+}
+.askdock--size-full .askdock__grip {
+	display: none;
+}
+/* On a wide screen a full or half sheet keeps the conversation at a readable width. */
+.askdock--size-half .askdock__head,
+.askdock--size-half .askdock__log,
+.askdock--size-half .askdock__chips,
+.askdock--size-half .askdock__form,
+.askdock--size-full .askdock__head,
+.askdock--size-full .askdock__log,
+.askdock--size-full .askdock__chips,
+.askdock--size-full .askdock__form {
+	width: 100%;
+	max-width: 760px;
+	margin-left: auto;
+	margin-right: auto;
+}
+.askdock__tools {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+.askdock__resize {
+	width: 36px;
+	height: 36px;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--askdock-muted);
+	font-size: 18px;
+	line-height: 1;
+	cursor: pointer;
+}
+/* A frame for "expand", a smaller frame for "shrink". */
+.askdock__resize::before {
+	content: "";
+	display: block;
+	width: 13px;
+	height: 13px;
+	margin: 0 auto;
+	border: 2px solid currentColor;
+	border-radius: 3px;
+}
+.askdock__resize[aria-pressed="true"]::before {
+	width: 9px;
+	height: 9px;
+}
+.askdock__resize:hover {
+	background: var(--askdock-soft);
+	color: var(--askdock-fg);
+}
+.askdock__resize:focus-visible {
+	outline: 2px solid var(--askdock-accent);
+	outline-offset: 2px;
+}
+.askdock__close {
+	width: 36px;
+	height: 36px;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--askdock-muted);
+	font-size: 22px;
+	line-height: 1;
+	cursor: pointer;
+}
+.askdock__close:hover {
+	background: var(--askdock-soft);
+	color: var(--askdock-fg);
+}
+.askdock__log {
+	flex: 1 1 auto;
+	min-height: 60px;
+	overflow-y: auto;
+	padding: 4px 18px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	overscroll-behavior: contain;
+}
+.askdock__msg {
+	max-width: 92%;
+	padding: 9px 12px;
+	border-radius: 14px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.askdock__msg--you {
+	align-self: flex-end;
+	background: var(--askdock-accent);
+	color: var(--askdock-on-accent);
+}
+.askdock__msg--answer {
+	align-self: flex-start;
+	background: var(--askdock-soft);
+}
+.askdock__msg--wait,
+.askdock__msg--note {
+	align-self: flex-start;
+	padding-left: 0;
+	color: var(--askdock-muted);
+	font-size: 14px;
+}
+.askdock__msg--wait {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+}
+.askdock__results {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.askdock__results-head {
+	margin: 4px 0 0;
+	color: var(--askdock-muted);
+	font-size: 13px;
+}
+.askdock__result {
+	display: block;
+	padding: 9px 12px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 12px;
+	color: inherit;
+	text-decoration: none;
+}
+.askdock__result:hover {
+	background: var(--askdock-soft);
+}
+.askdock__result-title {
+	display: block;
+	font-weight: 600;
+}
+.askdock__result-text {
+	display: block;
+	margin-top: 2px;
+	color: var(--askdock-muted);
+	font-size: 13px;
+}
+.askdock__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 0 18px 10px;
+}
+.askdock__chips[hidden] {
+	display: none;
+}
+.askdock__chip {
+	min-height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--askdock-fg);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+.askdock__chip:hover {
+	background: var(--askdock-soft);
+}
+.askdock__form {
+	display: flex;
+	gap: 8px;
+	padding: 10px 14px 14px;
+	border-top: 1px solid var(--askdock-line);
+}
+.askdock__input {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 44px;
+	padding: 0 14px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 12px;
+	background: var(--askdock-bg);
+	color: var(--askdock-fg);
+	/* 16px stops phones zooming the page when the field takes focus. */
+	font: inherit;
+	font-size: 16px;
+}
+.askdock__input:focus {
+	outline: 2px solid var(--askdock-accent);
+	outline-offset: 1px;
+}
+.askdock__send {
+	min-height: 44px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--askdock-accent);
+	color: var(--askdock-on-accent);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.askdock__send[disabled] {
+	opacity: 0.5;
+	cursor: default;
+}
+/* An answer with its sources, next page and follow-ups */
+.askdock__answer {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	align-items: flex-start;
+}
+.askdock__answer-tools {
+	display: flex;
+	gap: 6px;
+	margin-top: -2px;
+}
+.askdock__mini {
+	min-height: 28px;
+	padding: 0 10px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--askdock-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+.askdock__mini:hover {
+	color: var(--askdock-fg);
+	background: var(--askdock-soft);
+}
+.askdock__sources {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+}
+.askdock__source {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 8px 10px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 10px;
+	color: inherit;
+	text-decoration: none;
+}
+.askdock__source:hover {
+	background: var(--askdock-soft);
+}
+.askdock__source-n {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin-top: 1px;
+	border-radius: 6px;
+	background: var(--askdock-soft);
+	color: var(--askdock-muted);
+	font-size: 11px;
+	font-weight: 700;
+}
+.askdock__source-body {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.askdock__source-title {
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.askdock__source-from {
+	color: var(--askdock-muted);
+	font-size: 12px;
+}
+.askdock__next {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background: linear-gradient(135deg, color-mix(in srgb, var(--askdock-orb-a) 14%, transparent), color-mix(in srgb, var(--askdock-orb-b) 14%, transparent));
+	color: inherit;
+	text-decoration: none;
+}
+.askdock__next-kicker {
+	color: var(--askdock-muted);
+	font-size: 12px;
+}
+.askdock__next-title {
+	font-weight: 600;
+}
+.askdock__next-title::after {
+	content: " \2192";
+}
+.askdock__followups {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.askdock__followups .askdock__chip {
+	text-align: left;
+}
+
+/* Web switch and microphone beside the field */
+.askdock__toggle,
+.askdock__mic {
+	flex: none;
+	min-height: 44px;
+	border: 1px solid var(--askdock-line);
+	border-radius: 12px;
+	background: transparent;
+	color: var(--askdock-muted);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+.askdock__toggle {
+	padding: 0 12px;
+}
+.askdock__toggle[aria-pressed="true"] {
+	border-color: var(--askdock-accent);
+	background: var(--askdock-accent);
+	color: var(--askdock-on-accent);
+}
+.askdock__mic {
+	position: relative;
+	width: 44px;
+}
+/* A microphone drawn in CSS: a rounded capsule on a short stand. */
+.askdock__mic::before {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 11px;
+	width: 10px;
+	height: 15px;
+	margin-left: -5px;
+	border: 2px solid currentColor;
+	border-radius: 6px;
+}
+.askdock__mic::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 22px;
+	width: 16px;
+	height: 9px;
+	margin-left: -8px;
+	border: 2px solid currentColor;
+	border-top: 0;
+	border-radius: 0 0 9px 9px;
+}
+.askdock__mic.is-on {
+	border-color: #dc2626;
+	color: #dc2626;
+	animation: askdock-pulse 1.1s ease-in-out infinite;
+}
+.askdock__toggle:focus-visible,
+.askdock__mic:focus-visible,
+.askdock__mini:focus-visible,
+.askdock__source:focus-visible,
+.askdock__next:focus-visible {
+	outline: 2px solid var(--askdock-accent);
+	outline-offset: 2px;
+}
+@media (max-width: 420px) {
+	.askdock__form {
+		gap: 6px;
+		padding-left: 10px;
+		padding-right: 10px;
+	}
+	.askdock__send {
+		padding: 0 12px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.askdock__mic.is-on {
+		animation: none;
+	}
+	.askdock__bar,
+	.askdock__scrim {
+		transition: none;
+	}
+	.askdock__sheet {
+		animation: none;
+	}
+	/* The orb stays lit but still; the words beside it say what is happening. */
+	.askdock__orb,
+	.askdock__orb--thinking,
+	.askdock.is-thinking .askdock__orb {
+		animation: none;
+	}
+}
+@media print {
+	.askdock {
+		display: none;
+	}
+}
